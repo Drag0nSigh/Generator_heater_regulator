@@ -1,0 +1,105 @@
+<!-- Блок с данными датчика MAX31855 (термопара) -->
+<div class="sensor-box">
+    <div class="sensor-title">🌡️ Датчик MAX31855 (термопара)</div>
+    
+    <div class="sensor-current">
+        <div class="sensor-label">Температура:</div>
+        <div class="sensor-value" id="temp">{TEMPERATURE} °C</div>
+    </div>
+    
+    <div class="last-update">
+        Последнее обновление: <span id="lastUpdate">-</span>
+    </div>
+</div>
+
+<style>
+    .sensor-box {
+        margin: 20px 0;
+        padding: 20px;
+        background: #e3f2fd;
+        border-radius: 8px;
+    }
+    .sensor-title {
+        font-size: 18px;
+        font-weight: bold;
+        margin-bottom: 15px;
+        color: #1976d2;
+    }
+    .sensor-current {
+        margin-bottom: 20px;
+    }
+    .sensor-value {
+        font-size: 24px;
+        font-weight: bold;
+        color: #333;
+        margin: 10px 0;
+    }
+    .sensor-label {
+        font-size: 14px;
+        color: #666;
+    }
+    .last-update {
+        margin-top: 10px;
+        font-size: 14px;
+        color: #666;
+    }
+</style>
+
+<script>
+    function pad(n) {
+        return n < 10 ? '0' + n : n;
+    }
+    function formatDate(d) {
+        return pad(d.getMonth() + 1) + '.' + pad(d.getDate()) + ' ' + pad(d.getHours()) + ':' + pad(d.getMinutes()) + ':' + pad(d.getSeconds());
+    }
+    
+    var serverTimeBase = {SERVER_TIME};
+    var clientTimeBase = Date.now();
+    var lastUpdateServerTime = {LAST_UPDATE_TIME};
+    
+    function serverTimeToReal(serverTime) {
+        if (!serverTime || serverTime === 0) return null;
+        var now = Date.now();
+        var serverTimeNow = serverTimeBase + (now - clientTimeBase);
+        var diffMs = serverTimeNow - serverTime;
+        return new Date(now - diffMs);
+    }
+    
+    function updateSensor() {
+        fetch('/relay_antifreeze/sensor')
+            .then(function(r) { return r.json(); })
+            .then(function(data) {
+                if (!data) return;
+                var t = document.getElementById('temp');
+                if (t) t.textContent = (typeof data.temperature === 'number' ? data.temperature.toFixed(2) : data.temperature) + ' °C';
+                if (data.lastUpdate && data.lastUpdate !== lastUpdateServerTime) {
+                    lastUpdateServerTime = data.lastUpdate;
+                    var el = document.getElementById('lastUpdate');
+                    if (el) {
+                        var realTime = serverTimeToReal(data.lastUpdate);
+                        if (realTime) el.textContent = formatDate(realTime);
+                    }
+                }
+            })
+            .catch(function(e) { console.error('Ошибка:', e); });
+    }
+    
+    window.updateSensorAntifreeze = updateSensor;
+    
+    (function() {
+        var initSensor = function() {
+            clientTimeBase = Date.now();
+            var el = document.getElementById('lastUpdate');
+            if (el && lastUpdateServerTime > 0) {
+                var realTime = serverTimeToReal(lastUpdateServerTime);
+                if (realTime) el.textContent = formatDate(realTime);
+            }
+            updateSensor();
+        };
+        if (document.readyState === 'loading') {
+            document.addEventListener('DOMContentLoaded', initSensor);
+        } else {
+            initSensor();
+        }
+    })();
+</script>

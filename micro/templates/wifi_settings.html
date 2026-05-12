@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Настройка Wi-Fi - ESP32</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        body {
+            font-family: Arial, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            padding: 20px;
+        }
+        .container {
+            background: white;
+            border-radius: 10px;
+            box-shadow: 0 10px 40px rgba(0,0,0,0.2);
+            padding: 40px;
+            max-width: 400px;
+            width: 100%;
+        }
+        h1 {
+            color: #333;
+            margin-bottom: 30px;
+            text-align: center;
+        }
+        .form-group {
+            margin-bottom: 20px;
+        }
+        label {
+            display: block;
+            margin-bottom: 8px;
+            color: #555;
+            font-weight: bold;
+        }
+        input[type="text"],
+        input[type="password"] {
+            width: 100%;
+            padding: 12px;
+            border: 2px solid #ddd;
+            border-radius: 5px;
+            font-size: 16px;
+            transition: border-color 0.3s;
+        }
+        input[type="text"]:focus,
+        input[type="password"]:focus {
+            outline: none;
+            border-color: #667eea;
+        }
+        .button-group {
+            display: flex;
+            gap: 10px;
+            margin-top: 30px;
+        }
+        button {
+            flex: 1;
+            padding: 12px;
+            border: none;
+            border-radius: 5px;
+            font-size: 16px;
+            font-weight: bold;
+            cursor: pointer;
+            transition: all 0.3s;
+        }
+        .btn-save {
+            background: #667eea;
+            color: white;
+        }
+        .btn-save:hover {
+            background: #5568d3;
+        }
+        .btn-reboot {
+            background: #764ba2;
+            color: white;
+        }
+        .btn-reboot:hover {
+            background: #5d3a7a;
+        }
+        .status {
+            margin-top: 20px;
+            padding: 10px;
+            border-radius: 5px;
+            text-align: center;
+            display: none;
+        }
+        .status.success {
+            background: #d4edda;
+            color: #155724;
+            border: 1px solid #c3e6cb;
+        }
+        .status.error {
+            background: #f8d7da;
+            color: #721c24;
+            border: 1px solid #f5c6cb;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>Настройка Wi-Fi</h1>
+        <form id="wifiForm" method="POST" action="/save">
+            <div class="form-group">
+                <label for="ssid">SSID (имя сети):</label>
+                <input type="text" id="ssid" name="ssid" required autocomplete="off">
+            </div>
+            <div class="form-group">
+                <label for="password">Пароль:</label>
+                <input type="password" id="password" name="password" autocomplete="off">
+            </div>
+            <div class="button-group">
+                <button type="submit" class="btn-save">Сохранить</button>
+                <button type="button" class="btn-reboot" onclick="reboot()">Перезагрузить</button>
+            </div>
+        </form>
+        <div id="status" class="status"></div>
+        
+        {INCLUDE:navigation}
+    </div>
+    <script>
+        function reboot() {
+            if (confirm('Вы уверены, что хотите перезагрузить устройство?')) {
+                console.log('Отправка запроса на перезагрузку...');
+                fetch('/reboot', {method: 'POST'})
+                    .then(response => {
+                        console.log('Ответ получен:', response.status, response.statusText);
+                        alert('Устройство перезагружается...');
+                    })
+                    .catch(error => {
+                        console.error('Ошибка запроса:', error);
+                        alert('Ошибка при перезагрузке: ' + error);
+                    });
+            }
+        }
+        
+        document.getElementById('wifiForm').addEventListener('submit', function(e) {
+            e.preventDefault();
+            const formData = new FormData(this);
+            const statusDiv = document.getElementById('status');
+            
+            // Преобразуем FormData в URL-encoded формат
+            const params = new URLSearchParams();
+            for (const [key, value] of formData.entries()) {
+                params.append(key, value);
+            }
+            
+            fetch('/save', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/x-www-form-urlencoded'
+                },
+                body: params.toString()
+            })
+            .then(response => response.text())
+            .then(data => {
+                statusDiv.style.display = 'block';
+                if (data.includes('успешно')) {
+                    statusDiv.className = 'status success';
+                    statusDiv.textContent = 'Настройки сохранены! Перезагрузите устройство.';
+                } else {
+                    statusDiv.className = 'status error';
+                    statusDiv.textContent = 'Ошибка сохранения настроек.';
+                }
+            })
+            .catch(error => {
+                statusDiv.style.display = 'block';
+                statusDiv.className = 'status error';
+                statusDiv.textContent = 'Ошибка соединения.';
+            });
+        });
+    </script>
+</body>
+</html>
+

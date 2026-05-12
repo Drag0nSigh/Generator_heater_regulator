@@ -1,0 +1,44 @@
+services:
+  agent:
+    build: .
+    image: tunnel-agent:latest
+    container_name: tunnel-agent
+    env_file: .env
+    restart: unless-stopped
+    networks:
+      - tunnel_net
+
+  nginx:
+    image: nginx:1.27-alpine
+    container_name: tunnel-nginx
+    depends_on:
+      - agent
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./nginx/conf.d:/etc/nginx/conf.d:ro
+      - ./nginx/htpasswd:/etc/nginx/.htpasswd:ro
+      - ./data/letsencrypt:/etc/letsencrypt:ro
+      - ./data/certbot-www:/var/www/letsencrypt:ro
+    restart: unless-stopped
+    networks:
+      - tunnel_net
+
+  certbot:
+    image: certbot/certbot:latest
+    container_name: tunnel-certbot
+    volumes:
+      - ./data/letsencrypt:/etc/letsencrypt
+      - ./data/certbot-www:/var/www/letsencrypt
+    entrypoint: >
+      /bin/sh -c "trap exit TERM;
+      while :; do
+        certbot renew --webroot -w /var/www/letsencrypt --quiet;
+        sleep 12h & wait $${!};
+      done"
+    restart: unless-stopped
+
+networks:
+  tunnel_net:
+    driver: bridge

@@ -1,0 +1,309 @@
+<!-- Блок автоматического управления реле -->
+<div class="auto-control-box">
+    <div class="auto-header">
+        <div class="auto-status">
+            <span class="auto-label">Режим:</span>
+            <span class="auto-mode" id="autoMode">Загрузка...</span>
+        </div>
+        <button class="btn-toggle" id="btnToggle" onclick="toggleAutoMode()">Переключить</button>
+    </div>
+    
+    <div class="auto-settings">
+        <div class="setting-item">
+            <label for="tempOn">Температура включения (°C):</label>
+            <input type="number" id="tempOn" step="0.1" min="-50" max="100" placeholder="28.5">
+        </div>
+        <div class="setting-item">
+            <label for="tempOff">Температура выключения (°C):</label>
+            <input type="number" id="tempOff" step="0.1" min="-50" max="100" placeholder="31.0">
+        </div>
+        <button class="btn-save" id="btnSave" onclick="saveSettings()">Установить</button>
+    </div>
+</div>
+
+<style>
+    .auto-control-box {
+        margin: 20px 0;
+        padding: 20px;
+        background: #f8f9fa;
+        border-radius: 8px;
+        border: 1px solid #dee2e6;
+    }
+    .auto-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        margin-bottom: 20px;
+        padding-bottom: 15px;
+        border-bottom: 2px solid #dee2e6;
+    }
+    .auto-status {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+    }
+    .auto-label {
+        font-size: 16px;
+        font-weight: bold;
+        color: #333;
+    }
+    .auto-mode {
+        font-size: 16px;
+        font-weight: bold;
+        padding: 5px 15px;
+        border-radius: 5px;
+    }
+    .auto-mode.manual {
+        background: #fff3cd;
+        color: #856404;
+    }
+    .auto-mode.auto {
+        background: #d1ecf1;
+        color: #0c5460;
+    }
+    .btn-toggle {
+        padding: 8px 20px;
+        border: none;
+        border-radius: 5px;
+        font-size: 14px;
+        font-weight: bold;
+        background: #667eea;
+        color: white;
+        cursor: pointer;
+        transition: all 0.3s;
+    }
+    .btn-toggle:hover {
+        background: #5568d3;
+        transform: translateY(-2px);
+        box-shadow: 0 2px 5px rgba(0,0,0,0.2);
+    }
+    .btn-toggle:disabled {
+        background: #ccc;
+        cursor: not-allowed;
+        transform: none;
+    }
+    .auto-settings {
+        display: flex;
+        flex-direction: column;
+        gap: 15px;
+    }
+    .setting-item {
+        display: flex;
+        flex-direction: column;
+        gap: 5px;
+    }
+    .setting-item label {
+        font-size: 14px;
+        font-weight: bold;
+        color: #555;
+        text-align: left;
+    }
+    .setting-item input {
+        padding: 10px;
+        border: 1px solid #ced4da;
+        border-radius: 5px;
+        font-size: 16px;
+        width: 100%;
+    }
+    .setting-item input:focus {
+        outline: none;
+        border-color: #667eea;
+        box-shadow: 0 0 0 3px rgba(102, 126, 234, 0.1);
+    }
+    .btn-save {
+        padding: 12px 30px;
+        border: none;
+        border-radius: 5px;
+        font-size: 16px;
+        font-weight: bold;
+        background: #28a745;
+        color: white;
+        cursor: pointer;
+        transition: all 0.3s;
+        margin-top: 10px;
+    }
+    .btn-save:hover {
+        background: #218838;
+        transform: translateY(-2px);
+        box-shadow: 0 2px 5px rgba(0,0,0,0.2);
+    }
+    .btn-save:disabled {
+        background: #ccc;
+        cursor: not-allowed;
+        transform: none;
+    }
+</style>
+
+<script>
+    var autoMode = false;
+    window.autoMode = false; // Глобальная переменная для синхронизации с другими скриптами
+    var tempOn = 28.5;
+    var tempOff = 31.0;
+    
+    function updateAutoStatus() {
+        var modeEl = document.getElementById('autoMode');
+        if (!modeEl) {
+            console.error('Элемент autoMode не найден!');
+            return;
+        }
+        
+        fetch('{RELAY_BASE_URL}/auto/status')
+            .then(function(r) { 
+                if (!r.ok) {
+                    throw new Error('HTTP error! status: ' + r.status);
+                }
+                return r.json(); 
+            })
+            .then(function(data) {
+                if (data && typeof data.autoMode !== 'undefined') {
+                    autoMode = data.autoMode;
+                    window.autoMode = data.autoMode; // Синхронизируем глобальную переменную
+                    modeEl.textContent = autoMode ? 'Автоматическое' : 'Ручное';
+                    modeEl.className = 'auto-mode ' + (autoMode ? 'auto' : 'manual');
+                    
+                    var btnToggle = document.getElementById('btnToggle');
+                    if (btnToggle) {
+                        btnToggle.textContent = autoMode ? 'Ручной' : 'Автоматический';
+                    }
+                    
+                    // Обновляем видимость кнопок ручного управления
+                    if (typeof window.updateButtonsVisibility === 'function') {
+                        window.updateButtonsVisibility();
+                    }
+                }
+                // НЕ обновляем поля температуры здесь - только статус режима
+            })
+            .catch(function(e) { 
+                console.error('Ошибка получения статуса автоматического режима:', e);
+            });
+    }
+    
+    // Обновляет все данные, включая поля температуры (только при загрузке и после сохранения)
+    function updateAllSettings() {
+        var modeEl = document.getElementById('autoMode');
+        if (!modeEl) {
+            console.error('Элемент autoMode не найден!');
+            return;
+        }
+        
+        fetch('{RELAY_BASE_URL}/auto/status')
+            .then(function(r) { 
+                if (!r.ok) {
+                    throw new Error('HTTP error! status: ' + r.status);
+                }
+                return r.json(); 
+            })
+            .then(function(data) {
+                if (data && typeof data.autoMode !== 'undefined') {
+                    autoMode = data.autoMode;
+                    window.autoMode = data.autoMode; // Синхронизируем глобальную переменную
+                    modeEl.textContent = autoMode ? 'Автоматическое' : 'Ручное';
+                    modeEl.className = 'auto-mode ' + (autoMode ? 'auto' : 'manual');
+                    
+                    var btnToggle = document.getElementById('btnToggle');
+                    if (btnToggle) {
+                        btnToggle.textContent = autoMode ? 'Ручной' : 'Автоматический';
+                    }
+                    
+                    // Обновляем видимость кнопок ручного управления
+                    if (typeof window.updateButtonsVisibility === 'function') {
+                        window.updateButtonsVisibility();
+                    }
+                }
+                // Обновляем поля температуры только при полном обновлении
+                if (data && typeof data.tempOn !== 'undefined') {
+                    tempOn = data.tempOn;
+                    var tempOnEl = document.getElementById('tempOn');
+                    if (tempOnEl) tempOnEl.value = tempOn;
+                }
+                if (data && typeof data.tempOff !== 'undefined') {
+                    tempOff = data.tempOff;
+                    var tempOffEl = document.getElementById('tempOff');
+                    if (tempOffEl) tempOffEl.value = tempOff;
+                }
+            })
+            .catch(function(e) { 
+                console.error('Ошибка получения статуса автоматического режима:', e);
+            });
+    }
+    
+    function toggleAutoMode() {
+        var btnToggle = document.getElementById('btnToggle');
+        if (btnToggle) btnToggle.disabled = true;
+        
+        var url = autoMode ? '{RELAY_BASE_URL}/auto/disable' : '{RELAY_BASE_URL}/auto/enable';
+        fetch(url, {method: 'POST'})
+            .then(function(r) { 
+                if (r.ok) {
+                    return r.text();
+                }
+                throw new Error('Ошибка сервера');
+            })
+            .then(function(data) {
+                if (typeof window.refreshAllRelayPageData === 'function') window.refreshAllRelayPageData();
+            })
+            .catch(function(e) {
+                console.error('Ошибка переключения режима:', e);
+            })
+            .finally(function() {
+                if (btnToggle) btnToggle.disabled = false;
+            });
+    }
+    
+    function saveSettings() {
+        var btnSave = document.getElementById('btnSave');
+        var tempOnEl = document.getElementById('tempOn');
+        var tempOffEl = document.getElementById('tempOff');
+        
+        if (btnSave) btnSave.disabled = true;
+        
+        var newTempOn = parseFloat(tempOnEl ? tempOnEl.value : tempOn);
+        var newTempOff = parseFloat(tempOffEl ? tempOffEl.value : tempOff);
+        
+        if (isNaN(newTempOn) || isNaN(newTempOff)) {
+            alert('Пожалуйста, введите корректные числовые значения');
+            if (btnSave) btnSave.disabled = false;
+            return;
+        }
+        
+        var formData = 'tempOn=' + encodeURIComponent(newTempOn) + '&tempOff=' + encodeURIComponent(newTempOff);
+        
+        fetch('{RELAY_BASE_URL}/auto/settings', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/x-www-form-urlencoded'
+            },
+            body: formData
+        })
+            .then(function(r) { 
+                if (r.ok) {
+                    return r.text();
+                }
+                throw new Error('Ошибка сервера');
+            })
+            .then(function(data) {
+                tempOn = newTempOn;
+                tempOff = newTempOff;
+                alert('Настройки успешно сохранены');
+                if (typeof window.refreshAllRelayPageData === 'function') window.refreshAllRelayPageData();
+            })
+            .catch(function(e) {
+                console.error('Ошибка сохранения настроек:', e);
+                alert('Ошибка при сохранении настроек');
+            })
+            .finally(function() {
+                if (btnSave) btnSave.disabled = false;
+            });
+    }
+    
+    // Инициализация при загрузке (обновление только при загрузке и по кнопке — без авто-обновления)
+    function initAutoStatus() {
+        updateAllSettings(); // При загрузке обновляем все, включая поля температуры
+    }
+    
+    // Запускаем инициализацию после полной загрузки страницы
+    window.addEventListener('load', function() {
+        initAutoStatus();
+    });
+</script>
+

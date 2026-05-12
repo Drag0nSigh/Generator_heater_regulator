@@ -1,0 +1,226 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ESP32 - Обогрев антифриза</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        body {
+            font-family: Arial, sans-serif;
+            text-align: center;
+            background: #f0f0f0;
+            padding: 20px;
+        }
+        h1 {
+            color: #333;
+            margin-bottom: 30px;
+        }
+        .container {
+            max-width: 400px;
+            margin: 0 auto;
+            background: white;
+            padding: 30px;
+            border-radius: 10px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+        }
+        .status-box {
+            margin: 7px 0;
+            padding: 7px;
+            background: #e3f2fd;
+            border-radius: 8px;
+        }
+        .status-title {
+            font-size: 12px;
+            font-weight: bold;
+            margin-bottom: 5px;
+            color: #1976d2;
+        }
+        .status-value {
+            font-size: 14px;
+            font-weight: bold;
+            color: #333;
+            margin: 3px 0;
+        }
+        .status-on {
+            color: #4CAF50;
+        }
+        .status-off {
+            color: #f44336;
+        }
+        .button-group {
+            margin: 30px 0;
+            display: flex;
+            gap: 10px;
+            justify-content: center;
+            flex-wrap: wrap;
+        }
+        button {
+            padding: 12px 30px;
+            border: none;
+            border-radius: 5px;
+            font-size: 16px;
+            font-weight: bold;
+            cursor: pointer;
+            transition: all 0.3s;
+            min-width: 120px;
+        }
+        .btn-on {
+            background: #4CAF50;
+            color: white;
+        }
+        .btn-on:hover {
+            background: #45a049;
+            transform: translateY(-2px);
+            box-shadow: 0 2px 5px rgba(0,0,0,0.2);
+        }
+        .btn-off {
+            background: #f44336;
+            color: white;
+        }
+        .btn-off:hover {
+            background: #da190b;
+            transform: translateY(-2px);
+            box-shadow: 0 2px 5px rgba(0,0,0,0.2);
+        }
+        button:disabled {
+            background: #ccc;
+            cursor: not-allowed;
+            transform: none;
+        }
+        .btn-refresh {
+            background: #2196F3;
+            color: white;
+        }
+        .btn-refresh:hover {
+            background: #1976D2;
+            transform: translateY(-2px);
+            box-shadow: 0 2px 5px rgba(0,0,0,0.2);
+        }
+    </style>
+    <script>
+        var relayState = false;
+        var autoMode = false;
+
+        window.updateButtonsVisibility = function() {
+            var btnGroup = document.querySelector('.button-group');
+            if (btnGroup) {
+                var currentAutoMode = window.autoMode !== undefined ? window.autoMode : autoMode;
+                btnGroup.style.display = currentAutoMode ? 'none' : 'flex';
+            }
+        };
+
+        function updateAutoModeStatus() {
+            fetch('{RELAY_BASE_URL}/auto/status')
+                .then(function(r) {
+                    if (!r.ok) throw new Error('HTTP error! status: ' + r.status);
+                    return r.json();
+                })
+                .then(function(data) {
+                    if (data && typeof data.autoMode !== 'undefined') {
+                        autoMode = data.autoMode;
+                        window.autoMode = data.autoMode;
+                        window.updateButtonsVisibility();
+                    }
+                })
+                .catch(function(e) {
+                    console.error('Ошибка получения статуса автоматического режима:', e);
+                });
+        }
+
+        function updateStatus() {
+            fetch('{RELAY_BASE_URL}/status')
+                .then(function(r) { return r.json(); })
+                .then(function(data) {
+                    if (data && typeof data.state !== 'undefined') {
+                        relayState = data.state;
+                        var statusEl = document.getElementById('status');
+                        if (statusEl) {
+                            statusEl.textContent = relayState ? 'Включено' : 'Выключено';
+                            statusEl.className = 'status-value ' + (relayState ? 'status-on' : 'status-off');
+                        }
+                    }
+                })
+                .catch(function(e) { console.error('Ошибка получения статуса:', e); });
+        }
+
+        function setRelay(state) {
+            var currentAutoMode = window.autoMode !== undefined ? window.autoMode : autoMode;
+            if (currentAutoMode) {
+                alert('Ручное управление заблокировано: включен автоматический режим');
+                return;
+            }
+            var btnOn = document.getElementById('btnOn');
+            var btnOff = document.getElementById('btnOff');
+            if (btnOn) btnOn.disabled = true;
+            if (btnOff) btnOff.disabled = true;
+            var url = state ? '{RELAY_BASE_URL}/on' : '{RELAY_BASE_URL}/off';
+            fetch(url, { method: 'POST' })
+                .then(function(r) {
+                    if (r.ok) return r.text();
+                    if (r.status === 403) {
+                        return r.text().then(function(text) {
+                            throw new Error(text || 'Ручное управление заблокировано');
+                        });
+                    }
+                    throw new Error('Ошибка сервера');
+                })
+                .then(function() {
+                    window.refreshAllRelayPageData();
+                })
+                .catch(function(e) {
+                    console.error('Ошибка:', e);
+                    alert(e.message || 'Ошибка управления реле');
+                })
+                .finally(function() {
+                    if (btnOn) btnOn.disabled = false;
+                    if (btnOff) btnOff.disabled = false;
+                });
+        }
+
+        function turnOn() { setRelay(true); }
+        function turnOff() { setRelay(false); }
+
+        window.refreshAllRelayPageData = function() {
+            updateStatus();
+            updateAutoModeStatus();
+            if (typeof updateAllSettings === 'function') updateAllSettings();
+            if (typeof window.updateSensorAntifreeze === 'function') window.updateSensorAntifreeze();
+        };
+
+        window.addEventListener('load', function() {
+            window.refreshAllRelayPageData();
+        });
+    </script>
+</head>
+<body>
+    <div class="container">
+        <h1>🧊 Обогрев антифриза</h1>
+
+        {INCLUDE:sensor_thermocouple}
+
+        <div class="status-box">
+            <div class="status-title">Статус реле</div>
+            <div class="status-value" id="status">Загрузка...</div>
+        </div>
+
+        {INCLUDE:time_cycles}
+
+        {INCLUDE:relay_auto}
+
+        <div class="button-group">
+            <button class="btn-on" id="btnOn" onclick="turnOn()">Включить</button>
+            <button class="btn-off" id="btnOff" onclick="turnOff()">Выключить</button>
+        </div>
+        <div class="button-group" style="margin-top: 15px;">
+            <button class="btn-refresh" id="btnRefresh" onclick="refreshAllRelayPageData()">🔄 Обновить данные</button>
+        </div>
+
+        {INCLUDE:navigation}
+    </div>
+</body>
+</html>

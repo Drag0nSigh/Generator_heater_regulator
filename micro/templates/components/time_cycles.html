@@ -1,0 +1,127 @@
+<!-- Блок времени циклов (первое охлаждение, основное охлаждение, нагрев) -->
+<div class="time-settings">
+    <h3>Время циклов</h3>
+    <div class="time-row">
+        <label for="timeFirstCool">Первого охлаждения (мин)</label>
+        <input type="number" id="timeFirstCool" min="0" step="1" value="0" placeholder="мин">
+    </div>
+    <div class="time-row">
+        <label for="timeMainCool">Основного охлаждения (мин)</label>
+        <input type="number" id="timeMainCool" min="0" step="1" value="0" placeholder="мин">
+    </div>
+    <div class="time-row">
+        <label for="timeHeat">Проверки температуры (мин)</label>
+        <input type="number" id="timeHeat" min="0" step="1" value="0" placeholder="мин">
+    </div>
+    <div class="time-cycles-actions">
+        <button type="button" class="btn-time-set" id="btnTimeSet">Установить</button>
+    </div>
+</div>
+
+<style>
+    .time-settings {
+        margin: 25px 0;
+        padding: 15px;
+        background: #f5f5f5;
+        border-radius: 8px;
+        text-align: left;
+    }
+    .time-settings h3 {
+        color: #333;
+        font-size: 14px;
+        margin-bottom: 15px;
+        text-align: center;
+    }
+    .time-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        margin: 10px 0;
+        gap: 10px;
+    }
+    .time-row label {
+        flex: 1;
+        font-size: 13px;
+        color: #555;
+    }
+    .time-row input[type="number"] {
+        width: 80px;
+        padding: 8px 10px;
+        border: 1px solid #ccc;
+        border-radius: 5px;
+        font-size: 14px;
+        text-align: right;
+    }
+    .time-row input[type="number"]:focus {
+        outline: none;
+        border-color: #2196F3;
+    }
+    .time-cycles-actions {
+        margin-top: 15px;
+        text-align: center;
+    }
+    .btn-time-set {
+        padding: 10px 24px;
+        border: none;
+        border-radius: 5px;
+        font-size: 14px;
+        font-weight: bold;
+        background: #2196F3;
+        color: white;
+        cursor: pointer;
+        transition: all 0.3s;
+    }
+    .btn-time-set:hover {
+        background: #1976D2;
+        transform: translateY(-1px);
+        box-shadow: 0 2px 5px rgba(0,0,0,0.2);
+    }
+</style>
+
+<script>
+(function() {
+    function loadTimeCycles() {
+        fetch('{RELAY_BASE_URL}/time_cycles')
+            .then(function(r) { return r.json(); })
+            .then(function(data) {
+                var el1 = document.getElementById('timeFirstCool');
+                var el2 = document.getElementById('timeMainCool');
+                var el3 = document.getElementById('timeHeat');
+                if (el1 && typeof data.timeFirstCool !== 'undefined') el1.value = data.timeFirstCool;
+                if (el2 && typeof data.timeMainCool !== 'undefined') el2.value = data.timeMainCool;
+                if (el3 && typeof data.timeHeat !== 'undefined') el3.value = data.timeHeat;
+            })
+            .catch(function(e) { console.error('Ошибка загрузки времени циклов:', e); });
+    }
+    function saveTimeCycles() {
+        var t1 = document.getElementById('timeFirstCool');
+        var t2 = document.getElementById('timeMainCool');
+        var t3 = document.getElementById('timeHeat');
+        if (!t1 || !t2 || !t3) return;
+        var body = 'timeFirstCool=' + encodeURIComponent(t1.value || '0') + '&timeMainCool=' + encodeURIComponent(t2.value || '0') + '&timeHeat=' + encodeURIComponent(t3.value || '0');
+        fetch('{RELAY_BASE_URL}/time_cycles', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+            body: body
+        })
+            .then(function(r) {
+                if (r.ok) {
+                    if (typeof window.refreshAllRelayPageData === 'function') window.refreshAllRelayPageData();
+                } else {
+                    return r.text().then(function(t) { alert(t || 'Ошибка сохранения'); });
+                }
+            })
+            .catch(function(e) { console.error('Ошибка сохранения времени циклов:', e); alert('Ошибка сохранения'); });
+    }
+    function initTimeCycles() {
+        loadTimeCycles();
+        var btn = document.getElementById('btnTimeSet');
+        if (btn) btn.addEventListener('click', saveTimeCycles);
+    }
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', initTimeCycles);
+    } else {
+        initTimeCycles();
+    }
+})();
+</script>

@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ESP32 - Главная</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        body {
+            font-family: Arial, sans-serif;
+            text-align: center;
+            background: #f0f0f0;
+            padding: 20px;
+        }
+        h1 {
+            color: #333;
+        }
+        .container {
+            max-width: 400px;
+            margin: 0 auto;
+            background: white;
+            padding: 30px;
+            border-radius: 10px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+        }
+        .info {
+            background: #f8f9fa;
+            border-radius: 5px;
+            padding: 20px;
+            margin: 20px 0;
+        }
+        .info-item {
+            margin: 10px 0;
+            color: #555;
+        }
+        .info-item strong {
+            color: #333;
+        }
+        button {
+            margin-top: 10px;
+            padding: 12px 30px;
+            border: none;
+            border-radius: 5px;
+            font-size: 16px;
+            font-weight: bold;
+            background: #667eea;
+            color: white;
+            cursor: pointer;
+            transition: all 0.3s;
+        }
+        button:hover {
+            background: #5568d3;
+        }
+        button:disabled {
+            background: #ccc;
+            cursor: not-allowed;
+        }
+        .btn-ntp {
+            background: #2196F3;
+        }
+        .btn-ntp:hover {
+            background: #1976D2;
+        }
+        .time-box {
+            margin: 20px 0;
+            padding: 15px;
+            background: #f8f9fa;
+            border-radius: 8px;
+            border: 1px solid #dee2e6;
+        }
+        .time-box .time-label {
+            font-size: 13px;
+            color: #555;
+            margin-bottom: 5px;
+        }
+        .time-box .time-value {
+            font-size: 18px;
+            font-weight: bold;
+            color: #333;
+            font-family: 'Courier New', monospace;
+        }
+        .time-box .time-status {
+            font-size: 12px;
+            margin-top: 6px;
+        }
+        .time-box .time-status.ok { color: #28a745; }
+        .time-box .time-status.bad { color: #dc3545; }
+    </style>
+    <script>
+        function reboot() {
+            if (confirm('Вы уверены, что хотите перезагрузить устройство?')) {
+                fetch('/reboot', {method: 'POST'})
+                    .then(function() { alert('Устройство перезагружается...'); })
+                    .catch(function() { alert('Ошибка при перезагрузке'); });
+            }
+        }
+        window.reboot = reboot;
+
+        function loadTime() {
+            fetch('/system/time')
+                .then(function(r) { return r.json(); })
+                .then(function(data) {
+                    var v = document.getElementById('deviceTime');
+                    if (v) v.textContent = data.now || '—';
+                    var st = document.getElementById('timeStatus');
+                    if (st) {
+                        if (data.synced) {
+                            st.textContent = 'Синхронизировано (NTP): ' + (data.lastSync || '—');
+                            st.className = 'time-status ok';
+                        } else {
+                            st.textContent = data.error
+                                ? 'Не синхронизировано: ' + data.error
+                                : 'Не синхронизировано';
+                            st.className = 'time-status bad';
+                        }
+                    }
+                })
+                .catch(function(e) { console.error('Ошибка /system/time:', e); });
+        }
+        window.loadTime = loadTime;
+
+        function syncNtp() {
+            var btn = document.getElementById('btnSyncNtp');
+            if (btn) {
+                btn.disabled = true;
+                btn.textContent = 'Синхронизация...';
+            }
+            fetch('/system/ntp_sync', { method: 'POST' })
+                .then(function(r) { return r.json(); })
+                .then(function(data) {
+                    if (data.success) {
+                        alert('Время синхронизировано: ' + (data.now || ''));
+                    } else {
+                        alert('Не удалось синхронизировать время.' +
+                            (data.error ? '\n' + data.error : ''));
+                    }
+                    loadTime();
+                })
+                .catch(function(e) {
+                    console.error('Ошибка /system/ntp_sync:', e);
+                    alert('Ошибка запроса синхронизации');
+                })
+                .finally(function() {
+                    if (btn) {
+                        btn.disabled = false;
+                        btn.textContent = '⏱ Синхронизировать время';
+                    }
+                });
+        }
+        window.syncNtp = syncNtp;
+
+        window.addEventListener('load', function() {
+            loadTime();
+            setInterval(loadTime, 30000);
+        });
+    </script>
+</head>
+<body>
+    <div class="container">
+        <h1>🔌 ESP32 Устройство</h1>
+
+        {INCLUDE:sensor}
+
+        <div class="time-box">
+            <div class="time-label">Время устройства (Москва, UTC+3)</div>
+            <div class="time-value" id="deviceTime">—</div>
+            <div class="time-status" id="timeStatus">—</div>
+        </div>
+
+        <button type="button" class="btn-ntp" id="btnSyncNtp" onclick="syncNtp()">⏱ Синхронизировать время</button>
+        <button type="button" onclick="reboot()">Перезагрузить устройство</button>
+
+        {INCLUDE:navigation}
+    </div>
+</body>
+</html>
